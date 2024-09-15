@@ -1,0 +1,1 @@
+copyright andy and his friend, 2027
