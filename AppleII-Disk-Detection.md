@@ -1,4 +1,4 @@
-Thank you for pointing that out! You are correct—**in Apple DOS 3.3**, the **catalog (directory) is located on sector **16**, not sector 2**. This distinction is crucial for accurate filesystem detection and parsing.
+# Automatic AppleII Disk Image Identification
 
 In **ProDOS**, the directory typically starts at sector 1, whereas in **DOS 3.3 RWTS**, it resides on sector 16. This means that any directory-related parsing for DOS 3.3 must target sector 16 to correctly identify and validate the filesystem.
 
