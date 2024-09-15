@@ -7,3 +7,4 @@ Welcome to the notes wiki!
 # Apple III
  - [[AppleIII System]]
  - [[SOS]]
+ - [[Apple II Compatibility]]
