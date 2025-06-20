@@ -134,3 +134,81 @@ The server does not have a single, explicit "main loop" in the traditional sense
 6.  **Lobby Updates:** The [updateLobby()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:928:0-937:1) function is called when player counts change or explicitly via the `/updateLobby` endpoint, sending server status to the external lobby.
 
 This architecture allows the server to efficiently handle multiple concurrent game tables and respond to client requests in a non-blocking manner, while still managing the progression of the game and bot actions.
+
+
+### Outline for Converting to Texas Hold'em
+
+**I. Core Game Logic Changes ([gameLogic.go](cci:7://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:0:0-0:0))**
+
+1.  **Constants and Game Parameters:**
+    *   **Blinds:** Introduce constants for Small Blind (`SB`) and Big Blind (`BB`).
+    *   **Betting Limits:** Texas Hold'em typically uses No-Limit, Pot-Limit, or Fixed-Limit. The current code seems to lean towards fixed-limit with `LOW` and `HIGH` bets. We'll need to adapt this or introduce new logic for No-Limit betting.
+    *   **Starting Purse:** Adjust `STARTING_PURSE` if needed for the new betting structure.
+    *   **Move Lookup:** Update `moveLookup` if new move types are needed (e.g., "All-in").
+
+2.  **[GameState](cci:2://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:106:0-131:1) Structure:**
+    *   **Community Cards:** Add a new field to [GameState](cci:2://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:106:0-131:1) to store the `communityCards` (flop, turn, river). This will be a slice of [card](cci:2://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:78:0-81:1).
+    *   **Pot:** The `Pot` field is already there, but its management will change with blinds and different betting rounds.
+    *   **Player Hands:** Each player will now have 2 hole cards instead of 1. The `cards` field in the [Player](cci:2://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:92:0-104:1) struct will need to reflect this.
+
+3.  **[createGameState()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:149:0-177:1) Function:**
+    *   Initialize `communityCards` as an empty slice.
+    *   Adjust player count if Texas Hold'em has different typical table sizes.
+
+4.  **[newRound()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:179:0-280:1) Function:**
+    *   **Blinds:** Implement logic to post Small Blind and Big Blind from the appropriate players. This will involve determining the dealer button, SB, and BB positions.
+    *   **Hole Cards:** Deal 2 hole cards to each active player.
+    *   **Shuffle:** Ensure the deck is shuffled before dealing.
+    *   **First Player to Act:** The player to the left of the Big Blind acts first in the pre-flop betting round. This will change the logic for setting `ActivePlayer`.
+    *   **Clear Community Cards:** Ensure `communityCards` is reset at the start of each new hand.
+
+5.  **[dealCards()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:322:0-330:1) Function:**
+    *   This function will need to be adapted to deal 2 hole cards at the start of a hand.
+    *   New functions will be needed to deal the Flop (3 cards), Turn (1 card), and River (1 card) from the `deck`.
+
+6.  **Betting Rounds and [runGameLogic()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:456:0-613:1):**
+    *   **Pre-flop:** Initial betting round after blinds are posted and hole cards are dealt.
+    *   **Flop:** Deal 3 community cards, then another betting round.
+    *   **Turn:** Deal 1 community card, then another betting round.
+    *   **River:** Deal 1 community card, then the final betting round.
+    *   **Showdown:** If multiple players remain after the river betting, determine the winner(s).
+    *   [runGameLogic()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:456:0-613:1) will need to manage the progression through these distinct betting rounds, dealing community cards at the appropriate times. The logic for `currentBet`, `raiseCount`, and `raiseAmount` will need to be re-evaluated for each round.
+
+7.  **[performMove()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:694:0-751:1) Function:**
+    *   **Betting Actions:** The core actions (Fold, Check, Call, Bet, Raise) remain, but their conditions and amounts will be different based on the current betting round and the game's limit structure (e.g., No-Limit allows any size bet/raise).
+    *   **All-in:** Handle "All-in" as a special move where a player bets all their remaining chips.
+
+8.  **Hand Evaluation ([endGame()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:381:0-454:1) and [getRank()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:955:0-990:1)):**
+    *   **`cardrank` Library:** The `cardrank` library is already used, which is good. We'll need to use `cardrank.Holdem.EvalPockets` (or similar) to evaluate the best 5-card hand from a player's 2 hole cards and 5 community cards.
+    *   **[getRank()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:955:0-990:1):** This function might become less critical for final hand evaluation if `cardrank` is used comprehensively, but it could still be useful for bot AI or partial hand strength assessment.
+
+9.  **[createClientState()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:830:0-926:1) Function:**
+    *   **Community Cards:** Include the `communityCards` in the `stateCopy` sent to the client.
+    *   **Hand Masking:** Adjust the hand masking logic. Only the `clientPlayer`'s 2 hole cards should be fully visible to them. Other players' hole cards should always be masked until showdown.
+
+10. **Bot AI ([runGameLogic()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:456:0-613:1)):**
+    *   The bot AI will need a complete overhaul to play Texas Hold'em. This is arguably the most complex part.
+    *   Bots need to consider their 2 hole cards, the community cards, pot odds, implied odds, player positions, and opponent tendencies.
+    *   This will involve more sophisticated hand strength evaluation and decision-making logic.
+
+**II. Minor Changes in Other Files:**
+
+1.  **[main.go](cci:7://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/main.go:0:0-0:0):**
+    *   Update [initializeTables()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/main.go:235:0-251:1) if the default table names or bot counts need to reflect Texas Hold'em.
+    *   No major API endpoint changes are likely needed, as the existing endpoints can be adapted to the new game logic.
+
+2.  **[lobbyClient.go](cci:7://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/lobbyClient.go:0:0-0:0):**
+    *   Update `DefaultGameServerDetails.Game` from "5 Card Stud" to "Texas Hold'em".
+    *   Potentially update `DefaultGameServerDetails.Clients` if the client applications change.
+
+### High-Level Steps for Implementation:
+
+1.  **Refactor [GameState](cci:2://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:106:0-131:1):** Add `communityCards` and adjust [Player](cci:2://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:92:0-104:1) struct for 2 hole cards.
+2.  **Modify [newRound()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:179:0-280:1):** Implement blind posting and deal 2 hole cards.
+3.  **Implement Betting Rounds:** Create a state machine or clear logic within [runGameLogic()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:456:0-613:1) to manage pre-flop, flop, turn, river, and showdown.
+4.  **Update Card Dealing:** Create functions to deal flop, turn, and river.
+5.  **Adjust [performMove()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:694:0-751:1):** Adapt betting logic for Texas Hold'em rules (especially for No-Limit if that's the goal). Handle "All-in".
+6.  **Revise Hand Evaluation:** Update [endGame()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:381:0-454:1) to use `cardrank.Holdem.EvalPockets` with community cards.
+7.  **Overhaul Bot AI:** This will be an iterative process, starting with basic logic and gradually adding complexity.
+8.  **Update [createClientState()](cci:1://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/gameLogic.go:830:0-926:1):** Include community cards and adjust hand masking.
+9.  **Update [lobbyClient.go](cci:7://file:///Users/dillera/code/servers/fujinet-game-system/5cardstud/server/lobbyClient.go:0:0-0:0):** Change game name.
