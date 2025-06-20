@@ -1,6 +1,7 @@
 Welcome to the notes wiki!
 
-# software Analysis
+# Software Analysis
+Deep look into the software that runs in the FujiNet ecosystem.
 
 - [[BouncyWorld]]
 - [[FiveCardStudServer]]
