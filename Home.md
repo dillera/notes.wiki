@@ -3,6 +3,8 @@ Welcome to the notes wiki!
 # software Analysis
 
 - [[BouncyWorld]]
+- [[FiveCardStudServer]]
+
 
 
 # Apple II
