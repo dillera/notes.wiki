@@ -1,5 +1,10 @@
 Welcome to the notes wiki!
 
+# software Analysis
+
+- [[BouncyWorld]]
+
+
 # Apple II
  - [[AppleII Disk Detection]]
  - [[ApppleII DOS Breakdown]]
